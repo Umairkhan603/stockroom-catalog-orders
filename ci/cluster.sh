@@ -51,7 +51,7 @@ endpoints() {
   local count
   for _ in {1..30}; do
     count=$(k get endpointslice -l "kubernetes.io/service-name=$1" -o json |
-      jq '[.items[].endpoints[] | select(.conditions.ready == true)] | length')
+      jq -f ci/ready.jq)
     if [[ $count == "$2" ]]; then echo "PASS ready endpoints $1=$2"; return; fi
     sleep 1
   done
