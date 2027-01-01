@@ -1,0 +1,116 @@
+{{- $name := .Release.Name -}}
+{{- if not (has $name (list "catalog" "orders")) }}{{ fail "release must be catalog or orders" }}{{ end -}}
+{{- if not .Values.local -}}
+{{- if not (regexMatch "^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/[a-z0-9/_-]+@sha256:[a-f0-9]{64}$" .Values.image) }}{{ fail "supply a digest-pinned ECR image" }}{{ end -}}
+{{- if .Values.holdReady }}{{ fail "holdReady is local only" }}{{ end -}}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+data:
+  PORT: "8080"
+  {{- if eq $name "orders" }}
+  CATALOG_URL: "http://catalog:80"
+  DB_HOST: {{ required "configure databaseHost" .Values.databaseHost | quote }}
+  DB_TLS: {{ ternary "local-only" "verify-full" .Values.local | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 4
+  minReadySeconds: 3
+  progressDeadlineSeconds: 150
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+      annotations:
+        stockroom/config: {{ printf "%s/%t" .Values.databaseHost .Values.local | sha256sum | quote }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: {{ $name }}
+          image: {{ required "image is required" .Values.image | quote }}
+          imagePullPolicy: {{ ternary "Never" "IfNotPresent" .Values.local }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - configMapRef:
+                name: {{ $name }}
+          env:
+            - name: HOLD_READY
+              value: {{ .Values.holdReady | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 2
+            timeoutSeconds: 4
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 192Mi }
+          {{- if eq $name "orders" }}
+          volumeMounts:
+            - name: database
+              mountPath: /run/db
+              readOnly: true
+      volumes:
+        - name: database
+          secret:
+            secretName: {{ .Values.databaseSecret | quote }}
+            defaultMode: 0440
+            items:
+              - { key: password, path: password }
+              {{- if not .Values.local }}
+              - { key: ca.crt, path: ca.crt }
+              {{- end }}
+          {{- end }}

@@ -1,0 +1,34 @@
+{{- if not (has .Values.mode (list "disabled" "local" "alb")) }}{{ fail "invalid ingress mode" }}{{ end }}
+{{- if ne .Values.mode "disabled" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: stockroom
+  annotations:
+    {{- if eq .Values.mode "alb" }}
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /ready
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: {{ required "ACM certificate required" .Values.certificateArn | quote }}
+    {{- else }}
+    kubernetes.io/ingress.class: review-local
+    {{- end }}
+spec:
+  {{- if eq .Values.mode "alb" }}
+  ingressClassName: alb
+  {{- end }}
+  rules:
+    - host: {{ required "host is required" .Values.host | quote }}
+      http:
+        paths:
+          {{- range $name := list "catalog" "orders" }}
+          - path: /{{ $name }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  number: 80
+          {{- end }}
+{{- end }}

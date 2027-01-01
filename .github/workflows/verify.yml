@@ -1,0 +1,27 @@
+name: Stockroom release checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - name: API contracts
+        run: |
+          node --version
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+      - name: Validate Helm and EKS rendering
+        run: |
+          helm version --short
+          bash -n deploy/eks/release.sh.example
+          bash ci/render.sh
+      - name: Run PostgreSQL, routing and release drills on Minikube
+        run: bash ci/cluster.sh

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Design reference only. No job invokes this file.
+set -euo pipefail
+echo 'Live release disabled. Cloud resources require an approved budget.' >&2
+exit 64
+
+# A future protected release job must enforce account, context and review policy.
+: "${ACCOUNT:?}" "${AWS_REGION:?}" "${EKS_CONTEXT:?}" "${DB_HOST:?}" "${API:?}"
+[[ "$API" == catalog || "$API" == orders ]]
+test "$(aws sts get-caller-identity --query Account --output text)" = "$ACCOUNT"
+registry="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+revision=$(git rev-parse HEAD)
+image="$registry/$API"
+aws ecr get-login-password --region "$AWS_REGION" |
+  docker login --username AWS --password-stdin "$registry"
+docker build --target "$API" --build-arg RELEASE="$revision" -t "$image:$revision" .
+docker push "$image:$revision"
+digest=$(aws ecr describe-images --repository-name "$API" --image-ids imageTag="$revision" \
+  --query 'imageDetails[0].imageDigest' --output text --region "$AWS_REGION")
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+helm upgrade --install "$API" deploy/api --namespace stockroom --kube-context "$EKS_CONTEXT" \
+  --set-string image="$image@$digest" --set-string databaseHost="$DB_HOST" --wait --timeout 5m
+# The shared edge has its own lifecycle and is installed only once both services are healthy.
+helm upgrade --install edge deploy/edge --namespace stockroom --kube-context "$EKS_CONTEXT" \
+  --set mode=alb --set-string host="${INTERNAL_HOST:?}" --set-string certificateArn="${ACM_ARN:?}"

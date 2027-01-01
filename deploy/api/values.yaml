@@ -1,0 +1,6 @@
+replicas: 2
+image: ""
+databaseHost: ""
+databaseSecret: orders-db
+local: false
+holdReady: false

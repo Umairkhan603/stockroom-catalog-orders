@@ -1,0 +1,4 @@
+apiVersion: v2
+name: stockroom-api
+description: One independently versioned Stockroom service per release
+version: 1.0.0

@@ -1,0 +1,12 @@
+{
+  "name": "stockroom-catalog-orders",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test test/api.test.mjs",
+    "catalog": "node src/catalog.mjs",
+    "orders": "node src/orders.mjs"
+  },
+  "dependencies": { "pg": "8.23.1" }
+}

@@ -1,0 +1,10 @@
+node_modules/
+*.env*
+*.log
+*.pem
+*.key
+*.kubeconfig
+coverage/
+*.secret*
+*.tgz
+.DS_Store

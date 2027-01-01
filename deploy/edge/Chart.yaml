@@ -1,0 +1,4 @@
+apiVersion: v2
+name: stockroom-edge
+description: Shared Catalog and Orders path rules
+version: 1.0.0
