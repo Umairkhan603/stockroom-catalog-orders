@@ -121,6 +121,20 @@ endpoints catalog 2
 endpoints orders 3
 python3 ci/client.py v1 rollback-10
 echo 'PASS catalog v1 -> v2 -> v1 with three orders replicas'
+original=$(db exec deployment/postgres -- psql -U postgres -d stockroom -Atc "SELECT id FROM orders WHERE request_key = 'retry-key-10'")
+test -n "$original"
+k rollout restart deployment/orders
+roll orders
+endpoints orders 3
+k scale deployment/catalog --replicas=0
+k wait --for=delete pods -l app=catalog --timeout=90s
+endpoints catalog 0
+python3 ci/client.py outage "$original"
+k scale deployment/catalog --replicas=2
+roll catalog
+endpoints catalog 2
+python3 ci/client.py v1 recovered-10
+echo 'PASS new writes recovered after Catalog returned'
 kill "$pid"
 wait "$pid" || true
 unset pid

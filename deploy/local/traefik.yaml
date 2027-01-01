@@ -58,7 +58,6 @@ spec:
             - --entrypoints.web.address=:8080
             - --providers.kubernetesingress=true
             - --providers.kubernetesingress.namespaces=stockroom
-            - --providers.kubernetesingress.ingressclass=review-local
             - --providers.kubernetesingress.disableclusterscoperesources=true
             - --global.checknewversion=false
             - --global.sendanonymoususage=false

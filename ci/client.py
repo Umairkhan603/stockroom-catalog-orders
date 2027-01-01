@@ -62,6 +62,13 @@ def sample(count):
 if __name__ == "__main__":
     if sys.argv[1] == "race":
         race()
+    elif sys.argv[1] == "outage":
+        recorded = sys.argv[2]
+        status, release, row = request("/orders", 2)
+        assert status == 200 and release == "v1" and row["id"] == recorded
+        assert request("/orders/" + recorded) == (200, "v1", row)
+        assert request("/orders", 2, "new-in-outage")[0] == 503
+        print("PASS after restart with Catalog down, replay 200, read 200, new order 503")
     elif sys.argv[1] == "sample":
         sample(int(sys.argv[2]))
     else:
